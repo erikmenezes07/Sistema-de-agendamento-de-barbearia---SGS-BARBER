@@ -41,6 +41,10 @@ public class AuthController {
         String identifier = text(body.get("identifier"));
         String password = text(body.get("password"));
 
+        if (identifier.isBlank() || password.isBlank()) {
+            return error(HttpStatus.UNAUTHORIZED, "Dados de acesso invalidos.");
+        }
+
         if (!List.of("client", "barber", "admin").contains(role)) {
             return error(HttpStatus.BAD_REQUEST, "Tipo de usuário inválido.");
         }
@@ -56,16 +60,7 @@ public class AuthController {
             return error(HttpStatus.UNAUTHORIZED, "Dados de acesso inválidos.");
         }
 
-        // Evita reutilizar uma sessão anterior após o login.
-        var antiga = request.getSession(false);
-        if (antiga != null) {
-            antiga.invalidate();
-        }
-
-        // Cria uma sessão autenticada no servidor.
-        var sessao = request.getSession(true);
-        sessao.setAttribute("SGS_USER_ID", user.getId());
-        sessao.setAttribute("SGS_USER_ROLE", user.getRole());
+        startSession(request, user);
 
         return ResponseEntity.ok(Map.of(
                 "ok", true,
@@ -75,7 +70,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> register(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         String role = text(body.get("role")).toLowerCase();
         if (!List.of("client", "barber").contains(role)) {
             return error(HttpStatus.BAD_REQUEST, "Tipo de cadastro inválido.");
@@ -121,8 +116,39 @@ public class AuthController {
         }
 
         UserModel saved = users.save(user);
+        startSession(request, saved);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(Map.of("ok", true, "role", saved.getRole(), "user", publicUser(saved)));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest request) {
+        var session = request.getSession(false);
+        if (session != null) session.invalidate();
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/session")
+    public ResponseEntity<?> session(HttpServletRequest request) {
+        var session = request.getSession(false);
+        if (session == null || !(session.getAttribute("SGS_USER_ID") instanceof Long id)) {
+            return error(HttpStatus.UNAUTHORIZED, "Sessao nao autenticada.");
+        }
+        UserModel user = users.findById(id).orElse(null);
+        if (user == null || !Boolean.TRUE.equals(user.getActive())) {
+            session.invalidate();
+            return error(HttpStatus.UNAUTHORIZED, "Sessao nao autenticada.");
+        }
+        return ResponseEntity.ok(Map.of("ok", true, "role", user.getRole(), "user", publicUser(user)));
+    }
+
+    private void startSession(HttpServletRequest request, UserModel user) {
+        var previous = request.getSession(false);
+        if (previous != null) previous.invalidate();
+        var session = request.getSession(true);
+        session.setMaxInactiveInterval(1800);
+        session.setAttribute("SGS_USER_ID", user.getId());
+        session.setAttribute("SGS_USER_ROLE", user.getRole());
     }
 
     private boolean matchesIdentifier(UserModel user, String identifier) {

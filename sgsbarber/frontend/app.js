@@ -559,11 +559,40 @@ async function renderPublicHome(){
   te.innerHTML=barbers.filter(b=>b.active!==false).map(b=>{const rr=ratings.filter(r=>String(r.barberId)===String(b.id));const avg=rr.length?rr.reduce((x,r)=>x+Number(r.barberRating||0),0)/rr.length:0;return `<article class="public-person public-person-rich"><div class="public-person-avatar">${initials(b.name)}</div><div><strong>${esc(b.name)}</strong><small>${esc(b.specialty||"Profissional da equipe")}</small><span class="profile-mini-rating">★★★★★ <em>${avg?avg.toFixed(1):"Novo"}</em></span></div><a href="dashboard-cliente.html#barbers" class="icon-btn" title="Agendar"><i class="fa-solid fa-arrow-right"></i></a></article>`}).join("");
 }
 
-function initPage(){
+async function leaveSession(event) {
+  event.preventDefault();
+  const target = event.currentTarget.href;
+  try {
+    await Store.logout();
+    sessionStorage.removeItem("sgs_user");
+    sessionStorage.removeItem("sgs_role");
+    location.href = target;
+  } catch (err) {
+    console.error(err);
+    toast("Não foi possível encerrar a sessão. Tente novamente.");
+  }
+}
+async function initPage(){
   initTheme();
   if($("#clientLoginForm")||$("#barberLoginForm")){initLogin();return;}
-  if($("#barberDashboard")){initBarber().then(initEnhancedBarber).catch(err=>{console.error(err);toast("Não foi possível carregar o painel.");});return;}
-  if($("#clientPortal")){initClient().then(initEnhancedClient).catch(err=>{console.error(err);toast("Não foi possível carregar o agendamento.");});return;}
+  const barber = $("#barberDashboard");
+  const client = $("#clientPortal");
+  if (barber || client) {
+    try {
+      const result = await Store.session();
+      const expected = barber ? "barber" : "client";
+      if (!result.ok || (result.role !== expected && !(barber && result.role === "admin"))) throw new Error("Perfil inválido");
+      sessionStorage.setItem("sgs_role", result.role);
+      sessionStorage.setItem("sgs_user", JSON.stringify(result.user));
+    } catch (err) {
+      sessionStorage.removeItem("sgs_user");
+      sessionStorage.removeItem("sgs_role");
+      location.replace(barber ? "login-barbeiro.html" : "login-cliente.html");
+      return;
+    }
+    if(barber){initBarber().then(initEnhancedBarber).catch(err=>{console.error(err);toast("Não foi possível carregar o painel.");});return;}
+    initClient().then(initEnhancedClient).catch(err=>{console.error(err);toast("Não foi possível carregar o agendamento.");});return;
+  }
   if($("#publicServices")){renderPublicHome().catch(err=>console.error(err));}
 }
 window.addEventListener("DOMContentLoaded",initPage);

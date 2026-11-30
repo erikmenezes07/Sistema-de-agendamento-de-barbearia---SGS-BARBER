@@ -121,6 +121,15 @@ const Store = (() => {
       const rows = await this.list(resource);
       localStorage.setItem(key(resource), JSON.stringify(rows.filter(x => String(x.id) !== String(id))));
     },
+    async session() {
+      if (cfg.USE_API) return request("/api/auth/session");
+      const user = JSON.parse(sessionStorage.getItem("sgs_user") || "null");
+      if (!user) throw new Error("Sessão não autenticada.");
+      return { ok: true, role: user.role || sessionStorage.getItem("sgs_role"), user };
+    },
+    async logout() {
+      if (cfg.USE_API) await request("/api/auth/logout", { method: "POST" });
+    },
     async login(role, credentials) {
       if (cfg.USE_API) return request("/api/auth/login", {
         method: "POST",
