@@ -6,6 +6,7 @@ import com.sgsbarber.model.UserModel;
 import com.sgsbarber.repository.BarberRepository;
 import com.sgsbarber.repository.ClientRepository;
 import com.sgsbarber.repository.UserRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -32,7 +33,10 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> login(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+
         String role = text(body.get("role")).toLowerCase();
         String identifier = text(body.get("identifier"));
         String password = text(body.get("password"));
@@ -52,7 +56,22 @@ public class AuthController {
             return error(HttpStatus.UNAUTHORIZED, "Dados de acesso inválidos.");
         }
 
-        return ResponseEntity.ok(Map.of("ok", true, "role", user.getRole(), "user", publicUser(user)));
+        // Evita reutilizar uma sessão anterior após o login.
+        var antiga = request.getSession(false);
+        if (antiga != null) {
+            antiga.invalidate();
+        }
+
+        // Cria uma sessão autenticada no servidor.
+        var sessao = request.getSession(true);
+        sessao.setAttribute("SGS_USER_ID", user.getId());
+        sessao.setAttribute("SGS_USER_ROLE", user.getRole());
+
+        return ResponseEntity.ok(Map.of(
+                "ok", true,
+                "role", user.getRole(),
+                "user", publicUser(user)
+        ));
     }
 
     @PostMapping("/register")

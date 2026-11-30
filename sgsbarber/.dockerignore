@@ -1,0 +1,5 @@
+target/
+.git/
+*.zip
+**/*.zip
+.env*
