@@ -116,6 +116,10 @@ const Store = (() => {
       localStorage.setItem(key(resource), JSON.stringify(rows));
       return rows[index];
     },
+    async updateBarberProfile(id, data) {
+      if (cfg.USE_API) return request(`/api/barbers/${encodeURIComponent(id)}/profile`, { method: "PUT", body: JSON.stringify(data) });
+      return this.update("barbers", id, data);
+    },
     async remove(resource, id) {
       if (cfg.USE_API) return request(`/api/${resource}/${id}`, { method: "DELETE" });
       const rows = await this.list(resource);
