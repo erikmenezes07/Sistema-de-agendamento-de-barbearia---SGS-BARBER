@@ -804,7 +804,7 @@ async function initEnhancedBarber(){
 }
 
 async function initEnhancedClient(){
-  $("#bookingDate")?.setAttribute("min",new Date().toISOString().slice(0,10));updateClientProgress();await renderClientFavorite();
+  $("#bookingDate")?.setAttribute("min", dataAtualBarbearia());updateClientProgress();await renderClientFavorite();
   $("#favoriteBarberBox")?.addEventListener("click",()=>{});
 }
 
@@ -898,3 +898,216 @@ async function openBarberEditor(id) {
     };
   } catch (err) { toast(err.message || 'Não foi possível abrir o perfil.'); }
 }
+/* ======================================================
+   SGS-BARBER - VALIDACAO DE DATA DO AGENDAMENTO
+   ====================================================== */
+
+function dataAtualBarbearia() {
+    return new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "America/Recife",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date());
+}
+
+function validarDataAgendamento(exibirAviso = true) {
+
+    const campo = document.getElementById("bookingDate");
+
+    if (!campo) return false;
+
+    const hoje = dataAtualBarbearia();
+
+    campo.min = hoje;
+    campo.required = true;
+
+    let mensagem = "";
+
+    if (!campo.value) {
+        mensagem = "Selecione uma data para o agendamento.";
+    } else if (campo.value < hoje) {
+        mensagem = "Não é possível agendar em datas anteriores à data atual. Selecione hoje ou uma data futura.";
+    }
+
+    const invalida = mensagem !== "";
+
+    campo.setCustomValidity(mensagem);
+
+    campo.classList.toggle(
+        "date-invalid",
+        invalida && exibirAviso
+    );
+
+    campo.setAttribute(
+        "aria-invalid",
+        String(invalida && exibirAviso)
+    );
+
+    let aviso = document.getElementById("bookingDateError");
+
+    if (!aviso) {
+
+        aviso = document.createElement("div");
+
+        aviso.id = "bookingDateError";
+        aviso.className = "booking-date-error";
+
+        aviso.setAttribute("role", "alert");
+
+        campo.insertAdjacentElement("afterend", aviso);
+
+        campo.setAttribute(
+            "aria-describedby",
+            "bookingDateError"
+        );
+    }
+
+    aviso.textContent = mensagem;
+    aviso.hidden = !invalida || !exibirAviso;
+
+    return !invalida;
+}
+
+
+/* LIMPAR HORARIOS QUANDO A DATA FOR INVALIDA */
+
+function limparHorariosDataInvalida() {
+
+    clientState.slot = null;
+
+    const horario = document.getElementById("selectedTime");
+    const resumo = document.getElementById("summarySlot");
+    const horarios = document.getElementById("slots");
+
+    if (horario) {
+        horario.textContent = "—";
+    }
+
+    if (resumo) {
+        resumo.textContent = "Selecione";
+    }
+
+    if (horarios) {
+
+        horarios.innerHTML = `
+            <div class="booking-invalid-state">
+
+                <i class="fa-solid fa-calendar-xmark"></i>
+
+                <strong>Data indisponível</strong>
+
+                <span>
+                    Selecione hoje ou uma data futura
+                    para consultar os horários disponíveis.
+                </span>
+
+            </div>
+        `;
+    }
+
+    updateClientSummary();
+    updateClientProgress();
+}
+
+
+/* VALIDAR ANTES DE CONSULTAR HORARIOS */
+
+const sgsRenderSlotsOriginal = renderSlots;
+
+renderSlots = async function (appointments) {
+
+    if (!validarDataAgendamento()) {
+
+        limparHorariosDataInvalida();
+
+        return;
+    }
+
+    return sgsRenderSlotsOriginal.call(
+        this,
+        appointments
+    );
+};
+
+
+/* VALIDAR ANTES DE CONFIRMAR AGENDAMENTO */
+
+const sgsConfirmBookingOriginal = confirmBooking;
+
+confirmBooking = async function (...args) {
+
+    if (!validarDataAgendamento()) {
+
+        limparHorariosDataInvalida();
+
+        toast(
+            "Selecione hoje ou uma data futura para agendar."
+        );
+
+        document
+            .getElementById("bookingDate")
+            ?.reportValidity();
+
+        return;
+    }
+
+    try {
+
+        return await sgsConfirmBookingOriginal.apply(
+            this,
+            args
+        );
+
+    } catch (erro) {
+
+        console.error(
+            "Erro ao realizar agendamento:",
+            erro
+        );
+
+        toast(
+            "Não foi possível concluir o agendamento. Verifique os dados e tente novamente."
+        );
+    }
+};
+
+
+/* INICIALIZAR VALIDACAO DO CALENDARIO */
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    const campo = document.getElementById("bookingDate");
+
+    if (!campo) return;
+
+    campo.min = dataAtualBarbearia();
+    campo.required = true;
+
+    campo.addEventListener("input", () => {
+
+        if (!validarDataAgendamento()) {
+
+            limparHorariosDataInvalida();
+        }
+    });
+
+    campo.addEventListener("change", () => {
+
+        if (!validarDataAgendamento()) {
+
+            limparHorariosDataInvalida();
+
+            toast(
+                "Não é possível agendar em uma data anterior a hoje."
+            );
+        }
+    });
+
+    campo.addEventListener("invalid", () => {
+
+        validarDataAgendamento();
+    });
+
+    validarDataAgendamento(false);
+});
